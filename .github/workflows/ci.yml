@@ -122,6 +122,21 @@ jobs:
             exit $status
           fi
 
+          tail -n 20 /tmp/android-build.log
+
+      - name: Verify shell APK exists
+        run: test -f platform/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify APK contains only arm64-v8a native code
+        run: |
+          unzip -l platform/android/app/build/outputs/apk/debug/app-debug.apk \
+            | grep 'lib/arm64-v8a/libdownhill_native.so'
+          if unzip -l platform/android/app/build/outputs/apk/debug/app-debug.apk \
+              | grep -q 'lib/armeabi-v7a'; then
+            echo "unexpected 32-bit ABI in APK"
+            exit 1
+          fi
+
       # Preflight the self-hosted generated-code path with synthetic data.
       # This proves that recompiler output compiles for arm64 and is packaged,
       # without using an ELF or any other game data.
