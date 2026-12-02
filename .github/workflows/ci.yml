@@ -69,12 +69,25 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      - name: Locate the preinstalled Android SDK
+        run: |
+          : "${ANDROID_HOME:?ANDROID_HOME is not set on the runner}"
+          sdkmanager_bin="$(command -v sdkmanager || true)"
+          if [ -z "$sdkmanager_bin" ]; then
+            sdkmanager_bin="$(find "$ANDROID_HOME" -name sdkmanager -type f \
+              | head -1)"
+          fi
+          if [ -z "$sdkmanager_bin" ]; then
+            echo "::error::sdkmanager not found in the runner image"
+            exit 1
+          fi
+          echo "sdkmanager: $sdkmanager_bin"
+          echo "SDKMANAGER=$sdkmanager_bin" >> "$GITHUB_ENV"
 
       - name: Install NDK and CMake
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-34" \
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" \
             "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
 
       - uses: gradle/actions/setup-gradle@v4
