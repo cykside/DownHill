@@ -3,7 +3,6 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android_native_app_glue.h>
-
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,44 +13,46 @@
 
 namespace {
 
-constexpr const char* kTag = "DownHill";
+constexpr const char *kTag = "DownHill";
 
 struct AppState {
-  android_app* app = nullptr;
-  RcMemory* memory = nullptr;
+  android_app *app = nullptr;
+  RcMemory *memory = nullptr;
   CpuContext cpu;
-  HleSystem* hle = nullptr;
+  HleSystem *hle = nullptr;
   bool window_ready = false;
   bool paused = false;
   bool focused = false;
   uint32_t frame_index = 0;
 };
 
-void LogInfo(const char* message) {
+void LogInfo(const char *message) {
   __android_log_write(ANDROID_LOG_INFO, kTag, message);
 }
 
-void LogInfoFormat(const char* format, int value) {
+void LogInfoFormat(const char *format, int value) {
   char buffer[192];
   snprintf(buffer, sizeof(buffer), format, value);
   __android_log_write(ANDROID_LOG_INFO, kTag, buffer);
 }
 
-void RenderClearFrame(AppState* state) {
-  ANativeWindow* window = state->app->window;
-  if (window == nullptr) return;
+void RenderClearFrame(AppState *state) {
+  ANativeWindow *window = state->app->window;
+  if (window == nullptr)
+    return;
 
   ANativeWindow_Buffer buffer;
-  if (ANativeWindow_lock(window, &buffer, nullptr) != 0) return;
+  if (ANativeWindow_lock(window, &buffer, nullptr) != 0)
+    return;
 
   const uint32_t frame = state->frame_index++;
-  uint8_t* base = static_cast<uint8_t*>(buffer.bits);
+  uint8_t *base = static_cast<uint8_t *>(buffer.bits);
   for (int32_t y = 0; y < buffer.height; ++y) {
-    uint8_t* row = base + static_cast<size_t>(y) * buffer.stride * 4u;
+    uint8_t *row = base + static_cast<size_t>(y) * buffer.stride * 4u;
     for (int32_t x = 0; x < buffer.width; ++x) {
-      uint8_t* pixel = row + static_cast<size_t>(x) * 4u;
-      pixel[0] = static_cast<uint8_t>((x + frame) & 0xFF);        // R
-      pixel[1] = static_cast<uint8_t>((y + frame * 2u) & 0xFF);   // G
+      uint8_t *pixel = row + static_cast<size_t>(x) * 4u;
+      pixel[0] = static_cast<uint8_t>((x + frame) & 0xFF);           // R
+      pixel[1] = static_cast<uint8_t>((y + frame * 2u) & 0xFF);      // G
       pixel[2] = static_cast<uint8_t>((x + y + frame * 3u) & 0xFF);  // B
       pixel[3] = 0xFF;
     }
@@ -59,8 +60,8 @@ void RenderClearFrame(AppState* state) {
   ANativeWindow_unlockAndPost(window);
 }
 
-void HandleCommand(android_app* app, int32_t command) {
-  AppState* state = static_cast<AppState*>(app->userData);
+void HandleCommand(android_app *app, int32_t command) {
+  AppState *state = static_cast<AppState *>(app->userData);
   switch (command) {
     case APP_CMD_INIT_WINDOW:
       if (app->window != nullptr) {
@@ -104,8 +105,8 @@ void HandleCommand(android_app* app, int32_t command) {
   }
 }
 
-int32_t HandleInput(android_app* app, AInputEvent* event) {
-  AppState* state = static_cast<AppState*>(app->userData);
+int32_t HandleInput(android_app *app, AInputEvent *event) {
+  AppState *state = static_cast<AppState *>(app->userData);
   (void)state;
   const int32_t type = AInputEvent_getType(event);
   if (type == AINPUT_EVENT_TYPE_KEY) {
@@ -132,7 +133,7 @@ int32_t HandleInput(android_app* app, AInputEvent* event) {
 
 }  // namespace
 
-void android_main(android_app* app) {
+void android_main(android_app *app) {
   AppState state;
   app->userData = &state;
   app->onAppCmd = HandleCommand;
@@ -170,10 +171,11 @@ void android_main(android_app* app) {
   while (true) {
     int timeout = (state.window_ready && !state.paused) ? 0 : -1;
     int events = 0;
-    android_poll_source* source = nullptr;
+    android_poll_source *source = nullptr;
     while (ALooper_pollOnce(timeout, nullptr, &events,
-                            reinterpret_cast<void**>(&source)) >= 0) {
-      if (source != nullptr) source->process(app, source);
+                            reinterpret_cast<void **>(&source)) >= 0) {
+      if (source != nullptr)
+        source->process(app, source);
       if (app->destroyRequested != 0) {
         hle_destroy(state.hle);
         rc_memory_destroy(state.memory);
