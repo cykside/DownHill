@@ -57,8 +57,10 @@ host harness. It does not use any game data.
 
 ## Legal and data rules
 
-- No ISO, ELF, IRX, BIOS, save, asset, or generated code derived from the game
-  is committed, uploaded, cached, or logged.
+- No ISO, ELF, IRX, BIOS, save, asset, or generated source code derived from
+  the game is committed, uploaded, cached, or logged. The APK is the only
+  artifact containing compiled game code, and only because it is the requested
+  deliverable.
 - No third-party emulator/port code is used.
 - Signing keys stay out of the repository. Release signing uses GitHub Secrets.
 - The user supplies their own disc image at runtime.
