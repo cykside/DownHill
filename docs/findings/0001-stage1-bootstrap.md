@@ -1,7 +1,7 @@
 # Finding 0001 — bootstrap tahap 1
 
 Tanggal: 2026-12-02
-Status: implementasi awal selesai; bukti CI hosted menunggu run
+Status: CI hosted hijau; CI self-hosted menunggu runner dan ELF pemilik
 
 ## Apa yang dibuat
 
@@ -43,11 +43,31 @@ guest pc: 0x00100010
 Artinya: fungsi entry menulis 42 ke RAM, memanggil fungsi kedua lewat `JAL`,
 kembali lewat `JR $ra`, lalu keluar lewat syscall sintetis dengan `a0 = 66`.
 
+## Bukti CI hosted
+
+Run `46797719565` pada commit `e585a65` (branch `arena/bdab0fac-downhill`)
+selesai dengan conclusion `success`. Semua job hijau:
+
+- `Recompiler, runtime, and stage-1 harness`
+- `Format check`
+- `Android shell (no game data)`, termasuk preflight generated-code
+
+Preflight Android melakukan hal berikut tanpa data game:
+
+1. Membangun recompiler host.
+2. Membuat ELF sintetis dan menjalankan recompiler.
+3. Memeriksa `unsupported_instructions: 0`.
+4. Membangun APK dengan `-PgeneratedDir=/tmp/preflight-generated`.
+5. Memastikan `lib/arm64-v8a/libdownhill_native.so` ada di APK.
+
+Dengan demikian, jalur "kode hasil generate dikompilasi untuk arm64 dan
+dikemas" sudah terbukti untuk input sintetis.
+
 ## Yang belum dibuktikan
 
-- Build Android di runner hosted (menunggu run CI).
 - Workflow self-hosted dengan ELF asli (runner dan ELF belum tersedia untuk
-  agent). Ini mencakup kompilasi arm64 dan pembuatan APK.
+  agent). Ini mencakup pembacaan ELF game, kompilasi arm64, pembuatan APK,
+  penandatanganan, dan upload artifact.
 - Perilaku game apa pun. Tidak ada ELF/ISO game yang dipakai.
 - Kebenaran semua instruksi pada decoder; hanya subset yang diuji.
 

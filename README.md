@@ -14,6 +14,8 @@ bypassed; the game runs only from the user's own disc image.
   `docs/architecture.md`.
 - Stage 1: ELF loader, R5900 decoder subset, function analysis, C emitter,
   EE runtime skeleton, host harness, Android shell, and CI workflows.
+  Hosted CI is green, including an arm64 generated-code preflight with
+  synthetic data. The self-hosted game-ELF job awaits the owner's runner.
 - Stage 2 and later: not started. See the gate table in
   `docs/architecture.md`.
 
