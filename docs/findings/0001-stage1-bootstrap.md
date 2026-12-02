@@ -45,8 +45,9 @@ kembali lewat `JR $ra`, lalu keluar lewat syscall sintetis dengan `a0 = 66`.
 
 ## Bukti CI hosted
 
-Run `46797719565` pada commit `e585a65` (branch `arena/bdab0fac-downhill`)
-selesai dengan conclusion `success`. Semua job hijau:
+Run `46797719565` pada commit `e585a65` dan run final `46798502895`
+pada commit `a0b457a` (branch `arena/bdab0fac-downhill`) selesai dengan
+conclusion `success`. Semua job hijau:
 
 - `Recompiler, runtime, and stage-1 harness`
 - `Format check`
