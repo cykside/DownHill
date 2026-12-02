@@ -1,0 +1,207 @@
+#ifndef DOWNHILL_RECOMP_MIPS_DECODER_H
+#define DOWNHILL_RECOMP_MIPS_DECODER_H
+
+#include <stdint.h>
+
+namespace recomp {
+
+enum class Op : uint16_t {
+  kUnknown = 0,
+  kNop,
+  kSll,
+  kSrl,
+  kSra,
+  kSllv,
+  kSrlv,
+  kSrav,
+  kJr,
+  kJalr,
+  kMovz,
+  kMovn,
+  kMovci,
+  kSyscall,
+  kBreak,
+  kSync,
+  kMfhi,
+  kMthi,
+  kMflo,
+  kMtlo,
+  kDsllv,
+  kDsrlv,
+  kDsrav,
+  kMult,
+  kMultu,
+  kDiv,
+  kDivu,
+  kDmult,
+  kDmultu,
+  kDdiv,
+  kDdivu,
+  kAdd,
+  kAddu,
+  kSub,
+  kSubu,
+  kAnd,
+  kOr,
+  kXor,
+  kNor,
+  kSlt,
+  kSltu,
+  kDadd,
+  kDaddu,
+  kDsub,
+  kDsubu,
+  kDsll,
+  kDsrl,
+  kDsra,
+  kDsll32,
+  kDsrl32,
+  kDsra32,
+  kTge,
+  kTgeu,
+  kTlt,
+  kTltu,
+  kTeq,
+  kTne,
+  kBltz,
+  kBgez,
+  kBltzl,
+  kBgezl,
+  kBltzal,
+  kBgezal,
+  kBltzall,
+  kBgezall,
+  kJ,
+  kJal,
+  kBeq,
+  kBne,
+  kBlez,
+  kBgtz,
+  kBeql,
+  kBnel,
+  kBlezl,
+  kBgtzl,
+  kAddi,
+  kAddiu,
+  kSlti,
+  kSltiu,
+  kAndi,
+  kOri,
+  kXori,
+  kDaddi,
+  kDaddiu,
+  kLui,
+  kLb,
+  kLh,
+  kLwl,
+  kLw,
+  kLbu,
+  kLhu,
+  kLwr,
+  kLwu,
+  kSb,
+  kSh,
+  kSwl,
+  kSw,
+  kSwr,
+  kLd,
+  kLdr,
+  kLdl,
+  kSd,
+  kSdr,
+  kSdl,
+  kLq,
+  kSq,
+  kPref,
+  kCache,
+  kMfc0,
+  kMtc0,
+  kEret,
+  kEi,
+  kDi,
+  kTlbr,
+  kTlbwi,
+  kTlbwr,
+  kTlbp,
+  kMfc1,
+  kDmfc1,
+  kCfc1,
+  kMtc1,
+  kDmtc1,
+  kCtc1,
+  kBc1f,
+  kBc1t,
+  kBc1fl,
+  kBc1tl,
+  kFAdd,
+  kFSub,
+  kFMul,
+  kFDiv,
+  kFSqrt,
+  kFAbs,
+  kFMov,
+  kFNeg,
+  kFRoundW,
+  kFTruncW,
+  kFCeilW,
+  kFFloorW,
+  kFCvtS,
+  kFCvtD,
+  kFCvtW,
+  kFCeq,
+  kFCle,
+  kFClt,
+  kFCun,
+  kFCfalse,
+  kLwc1,
+  kSwc1,
+  kLqc2,
+  kSqc2,
+  kQmfc2,
+  kQmtc2,
+  kCfc2,
+  kCtc2,
+  kMadd,
+  kMaddu,
+  kMadd1,
+  kMaddu1,
+  kMfhi1,
+  kMthi1,
+  kMflo1,
+  kMtlo1,
+  kMult1,
+  kMultu1,
+  kDiv1,
+  kDivu1,
+};
+
+struct Instruction {
+  uint32_t pc = 0;
+  uint32_t raw = 0;
+  uint32_t opcode = 0;
+  uint32_t rs = 0;
+  uint32_t rt = 0;
+  uint32_t rd = 0;
+  uint32_t sa = 0;
+  uint32_t funct = 0;
+  uint32_t imm = 0;
+  int32_t simm = 0;
+  uint32_t target = 0;
+  Op op = Op::kUnknown;
+  uint8_t fmt = 0;  // COP1: 0 = S, 1 = D, 2 = W
+  bool valid = false;
+  bool has_delay_slot = false;
+};
+
+bool Decode(uint32_t pc, uint32_t raw, Instruction *out);
+const char *OpName(Op op);
+
+bool IsBranchOp(Op op);
+bool IsJumpOp(Op op);
+bool IsLikelyBranch(Op op);
+bool IsLinkBranch(Op op);
+bool IsBlockTerminator(Op op);
+
+}  // namespace recomp
+
+#endif  // DOWNHILL_RECOMP_MIPS_DECODER_H

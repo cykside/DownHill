@@ -1,0 +1,110 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    name: Recompiler, runtime, and stage-1 harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build cmake
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run unit and integration tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Re-run the stage-1 harness
+        run: ./build/stage1-fixture/downhill-host --expect 66 --dump 0x100
+
+  format:
+    name: Format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install clang-format
+        run: |
+          python3 -m venv /tmp/format-tools
+          /tmp/format-tools/bin/pip install --quiet clang-format==18.1.8
+      - name: Check C/C++ formatting
+        run: |
+          files="$(git ls-files '*.c' '*.h' '*.cpp' '*.hpp')"
+          /tmp/format-tools/bin/clang-format --dry-run --Werror $files
+
+  android-shell:
+    name: Android shell (no game data)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" \
+            "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+          cache-disabled: true
+
+      # This cache contains only Gradle/toolchain dependencies. The hosted
+      # runner never sees game data or generated sources.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build Android shell
+        run: gradle -p platform/android assembleDebug --no-daemon
+
+      - name: Verify shell APK exists
+        run: test -f platform/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify APK contains only arm64-v8a native code
+        run: |
+          unzip -l platform/android/app/build/outputs/apk/debug/app-debug.apk \
+            | grep 'lib/arm64-v8a/libdownhill_native.so'
+          if unzip -l platform/android/app/build/outputs/apk/debug/app-debug.apk \
+              | grep -q 'lib/armeabi-v7a'; then
+            echo "unexpected 32-bit ABI in APK"
+            exit 1
+          fi

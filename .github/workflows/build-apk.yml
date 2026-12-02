@@ -1,0 +1,181 @@
+name: build-apk
+
+# This workflow is the only place where a game ELF is read. It must run on the
+# repository owner's self-hosted runner. No ELF, generated C source, or
+# game-derived compiler output is uploaded or cached.
+on:
+  workflow_dispatch:
+    inputs:
+      elf_path:
+        description: "Absolute path to the game ELF on this runner (outside the workspace)"
+        required: true
+        type: string
+      build_type:
+        description: "APK build type"
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Recompile ELF and build signed APK
+    runs-on: [self-hosted, android]
+    timeout-minutes: 90
+    env:
+      ELF_PATH: ${{ inputs.elf_path }}
+      BUILD_TYPE: ${{ inputs.build_type }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify the checked-out commit matches the run
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "commit verified: $GITHUB_SHA"
+
+      - name: Validate ELF input without logging its path
+        run: |
+          if [ -z "$ELF_PATH" ] || [ ! -f "$ELF_PATH" ]; then
+            echo "ELF input is not a readable file"
+            exit 1
+          fi
+          elf_real="$(realpath "$ELF_PATH")"
+          case "$elf_real" in
+            "$GITHUB_WORKSPACE"/*)
+              echo "ELF must be outside GITHUB_WORKSPACE"
+              exit 1
+              ;;
+          esac
+          echo "ELF input validated"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Verify Android SDK and NDK
+        run: |
+          : "${ANDROID_HOME:?ANDROID_HOME must be set on the self-hosted runner}"
+          test -d "$ANDROID_HOME/ndk/26.3.11579264" || {
+            echo "NDK 26.3.11579264 is required"
+            exit 1
+          }
+          echo "Android SDK/NDK present"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+          cache-disabled: true
+
+      - name: Build host recompiler
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/host-build" -G Ninja \
+            -DDOWNHILL_BUILD_TESTS=OFF \
+            -DDOWNHILL_BUILD_HOST=OFF \
+            -DDOWNHILL_BUILD_RECOMPILER=ON \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/host-build" --parallel
+
+      - name: Run recompiler on the local ELF
+        run: |
+          mkdir -p "$RUNNER_TEMP/downhill-generated" "$RUNNER_TEMP/staging"
+          "$RUNNER_TEMP/host-build/recomp/downhill-recomp" \
+            --elf "$ELF_PATH" \
+            --out "$RUNNER_TEMP/downhill-generated" \
+            --manifest "$RUNNER_TEMP/staging/downhill_manifest.json" \
+            --log "$RUNNER_TEMP/staging/recompiler.log"
+          test -s "$RUNNER_TEMP/downhill-generated/downhill_generated.c"
+          echo "generated source written outside the workspace"
+
+      - name: Build APK with generated code
+        run: |
+          if [ "$BUILD_TYPE" = "release" ]; then
+            task="assembleRelease"
+          else
+            task="assembleDebug"
+          fi
+          set +e
+          gradle -p platform/android "$task" \
+            -PgeneratedDir="$RUNNER_TEMP/downhill-generated" \
+            --no-daemon > "$RUNNER_TEMP/gradle-build.log" 2>&1
+          status=$?
+          set -e
+          if [ $status -ne 0 ]; then
+            echo "Android build failed; compiler output was kept on the runner"
+            exit $status
+          fi
+          echo "Android build succeeded"
+
+      - name: Stage and sign APK
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.DOWNHILL_RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.DOWNHILL_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.DOWNHILL_RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.DOWNHILL_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -e
+          short_sha="$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
+          if [ "$BUILD_TYPE" = "debug" ]; then
+            cp platform/android/app/build/outputs/apk/debug/app-debug.apk \
+              "$RUNNER_TEMP/staging/DownHill-${short_sha}-debug.apk"
+          else
+            : "${RELEASE_KEYSTORE_BASE64:?release signing secrets are not configured}"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d \
+              > "$RUNNER_TEMP/release.keystore"
+            build_tools="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -1)"
+            KS_PASS="$RELEASE_KEYSTORE_PASSWORD" \
+            KEY_PASS="$RELEASE_KEY_PASSWORD" \
+              "$build_tools/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.keystore" \
+              --ks-key-alias "$RELEASE_KEY_ALIAS" \
+              --ks-pass env:KS_PASS \
+              --key-pass env:KEY_PASS \
+              --out "$RUNNER_TEMP/staging/DownHill-${short_sha}-release.apk" \
+              platform/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          fi
+          cd "$RUNNER_TEMP/staging"
+          sha256sum DownHill-*.apk > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Write build metadata
+        run: |
+          apk_file="$(find "$RUNNER_TEMP/staging" -name 'DownHill-*.apk' \
+            -printf '%f\n' | head -1)"
+          apk_sha="$(awk 'NR==1 {print $1}' "$RUNNER_TEMP/staging/SHA256SUMS")"
+          cat > "$RUNNER_TEMP/staging/build-metadata.json" <<EOF
+          {
+            "commit": "$GITHUB_SHA",
+            "run_id": "$GITHUB_RUN_ID",
+            "run_attempt": "$GITHUB_RUN_ATTEMPT",
+            "build_type": "$BUILD_TYPE",
+            "apk": "$apk_file",
+            "apk_sha256": "$apk_sha",
+            "elf_uploaded": false,
+            "generated_source_uploaded": false
+          }
+          EOF
+          cat "$RUNNER_TEMP/staging/build-metadata.json"
+
+      - name: Upload APK, checksums, and sanitized logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: downhill-${{ github.sha }}-${{ inputs.build_type }}
+          path: ${{ runner.temp }}/staging
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove game-derived build outputs from the runner
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/downhill-generated" \
+            "$RUNNER_TEMP/host-build" \
+            platform/android/app/build \
+            platform/android/app/.cxx \
+            platform/android/build \
+            platform/android/.gradle
+          echo "runner cleanup complete"

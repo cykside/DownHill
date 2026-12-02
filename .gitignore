@@ -1,0 +1,64 @@
+# Build outputs
+build/
+out/
+*.o
+*.a
+*.so
+*.apk
+*.aab
+*.idsig
+
+# Generated recompiler output (derived from the game executable)
+# These files must never be committed, uploaded, or cached.
+generated/
+**/generated/
+*.generated.c
+*.generated.h
+downhill_generated.c
+downhill_generated.h
+
+# Game data / disc images / console artifacts
+*.iso
+*.ISO
+*.img
+*.bin
+*.elf
+*.ELF
+*.irx
+*.IRX
+*.bios
+*.BIOS
+*.rom
+*.ROM
+*.save
+*.mcd
+*.mc2
+*.psu
+*.xps
+*.max
+*.cbs
+
+# Keys and credentials
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.key
+*.p12
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Android / Gradle
+.gradle/
+local.properties
+**/build/
+.cxx/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
